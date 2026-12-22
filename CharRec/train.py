@@ -260,7 +260,6 @@ if __name__ == '__main__':
     parser.add_argument('--temperature', type=float, default=10.0)
 
     opt = parser.parse_args()
-    opt.manualSeed = 1111
     
     if not opt.exp_name:
         opt.exp_name = f'{opt.FeatureExtraction}'
