@@ -138,8 +138,13 @@ def train(opt):
             with torch.no_grad():
                 preds_t = teacher(image)
             preds_s = model(image)
-            preds_size_s = torch.IntTensor([preds_s.size(1)] * batch_size)
-            cost_task = criterion_ctc(preds_s.log_softmax(2).permute(1, 0, 2), text, preds_size_s, length)
+            ctc_logits = preds_s
+            if iteration < 500:
+                required = max(len(label) + sum(a == b for a, b in zip(label, label[1:]))for label in labels)
+                stride = next(k for k in (3, 2, 1) if (preds_s.size(1) + k - 1) // k >= required)
+                ctc_logits = preds_s[:, ::stride, :]
+            preds_size_s = torch.IntTensor([ctc_logits.size(1)] * batch_size)
+            cost_task = criterion_ctc(ctc_logits.log_softmax(2).permute(1, 0, 2), text, preds_size_s, length)
             cost_kd = criterion_kl(F.log_softmax(preds_s.mean(dim=1)/opt.temperature, dim=-1), F.softmax(preds_t.mean(dim=1)/opt.temperature, dim=-1))
             cost = opt.alpha*(opt.temperature*opt.temperature)*cost_kd + (1-opt.alpha)*cost_task
         else:
@@ -175,10 +180,11 @@ def train(opt):
                 current_model_log = f'{"Current_accuracy":17s}: {current_accuracy:0.3f}, {"Current_norm_ED":17s}: {current_norm_ED:0.2f}'
 
                 # keep best accuracy model (on valid dataset)
-                if current_accuracy < 100:
-                    if current_accuracy > best_accuracy:
-                        best_accuracy = current_accuracy
-                        torch.save(model.state_dict(), f'./saved_models/{opt.exp_name}/best_accuracy.pth')
+                if opt.FeatureExtraction != 'CNN_s' or current_accuracy <= 98.5:
+                    if current_accuracy < 100:
+                        if current_accuracy > best_accuracy:
+                            best_accuracy = current_accuracy
+                            torch.save(model.state_dict(), f'./saved_models/{opt.exp_name}/best_accuracy.pth')
                 if current_norm_ED < 1.0:
                     if current_norm_ED > best_norm_ED:
                         best_norm_ED = current_norm_ED
